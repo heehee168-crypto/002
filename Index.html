@@ -1,1 +1,1655 @@
-# 002
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>射雕英雄傳：華山論劍·彈指神通</title>
+  <!-- 載入 Matter.js 物理引擎 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0f1c1a; font-family: "Noto Serif TC", "PMingLiU", "Songti TC", serif; color: #f3e9d2;
+    }
+
+    /* 橫屏提示遮罩 */
+    #portrait-warning {
+      display: none; position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at center, #1d3530 0%, #0a1412 100%);
+      flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    }
+    @media screen and (orientation: portrait) {
+      #portrait-warning { display: flex; }
+    }
+    .rotate-icon {
+      width: 72px; height: 44px; border: 3px solid #d4af37; border-radius: 8px;
+      margin-bottom: 18px; animation: rotatePhone 2s infinite ease-in-out;
+    }
+    @keyframes rotatePhone {
+      0%, 20% { transform: rotate(90deg); }
+      50%, 80% { transform: rotate(0deg); }
+      100% { transform: rotate(90deg); }
+    }
+
+    /* 畫面容器 */
+    .screen { position: fixed; inset: 0; display: none; flex-direction: column; }
+    .screen.active { display: flex; }
+
+    /* 1. 水墨登入主畫面 */
+    #title-screen {
+      background: radial-gradient(circle at 50% 42%, #234d44 0%, #132a26 55%, #091412 100%);
+      align-items: center; justify-content: center; text-align: center; z-index: 100; padding: 20px;
+    }
+    .ink-badge {
+      font-size: 0.92rem; color: #d4af37; letter-spacing: 0.35em; margin-bottom: 10px;
+      border-top: 1px solid rgba(212,175,55,0.45); border-bottom: 1px solid rgba(212,175,55,0.45);
+      padding: 4px 18px;
+    }
+    .ink-title {
+      font-size: clamp(2rem, 5vw, 3.9rem); letter-spacing: 0.25em; color: #f7ebd2;
+      text-shadow: 0 4px 20px rgba(0,0,0,0.85), 0 0 32px rgba(212,175,55,0.5);
+      margin-bottom: 8px;
+    }
+    .ink-subtitle { font-size: clamp(0.95rem, 2vw, 1.3rem); color: #9ec5b8; letter-spacing: 0.35em; margin-bottom: 22px; }
+    .btn-row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; align-items: center; }
+    .btn-wuxia {
+      display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+      background: linear-gradient(180deg, #942920 0%, #5c140e 100%);
+      border: 2px solid #d4af37; color: #fdf5e6; padding: 11px 28px;
+      font-size: clamp(0.95rem, 1.8vw, 1.12rem); letter-spacing: 0.16em; border-radius: 8px; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.65); transition: transform 0.15s, filter 0.15s;
+    }
+    .btn-wuxia:hover { transform: scale(1.04); filter: brightness(1.14); }
+    .btn-wuxia:active { transform: scale(0.98); }
+    .btn-official {
+      background: linear-gradient(180deg, #b8860b 0%, #704f04 100%);
+      border-color: #ffe58f; color: #fffbe6; font-weight: bold;
+    }
+
+    /* 2. 三十關滑動選關介面 */
+    #level-screen {
+      background: linear-gradient(180deg, #122623 0%, #1d3c36 60%, #0d1917 100%);
+      padding: 14px 22px; z-index: 90;
+    }
+    .level-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+    .level-track-wrap {
+      flex: 1; display: flex; align-items: center; overflow-x: auto; gap: 16px;
+      padding: 12px 8px; cursor: grab; scrollbar-width: thin; scrollbar-color: #d4af37 #10221f;
+    }
+    .level-track-wrap:active { cursor: grabbing; }
+    .level-card {
+      min-width: 185px; height: 225px; border-radius: 12px;
+      background: linear-gradient(160deg, rgba(28,56,50,0.94), rgba(14,28,25,0.98));
+      border: 2px solid #4e7a6e; padding: 14px; display: flex; flex-direction: column;
+      justify-content: space-between; flex-shrink: 0; position: relative; transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .level-card.unlocked { border-color: #d4af37; cursor: pointer; }
+    .level-card.unlocked:hover { transform: translateY(-6px); box-shadow: 0 10px 26px rgba(212,175,55,0.28); }
+    .level-card.locked { opacity: 0.48; filter: grayscale(0.85); cursor: not-allowed; }
+
+    /* 3. 戰鬥畫面與頂部自適應 HUD（確保左上角簡介完整顯示不超出螢幕） */
+    #game-screen { position: relative; width: 100%; height: 100%; }
+    #top-hud {
+      position: absolute; top: 0; left: 0; right: 0; min-height: 58px; z-index: 25;
+      background: linear-gradient(180deg, rgba(10,22,20,0.94) 0%, rgba(10,22,20,0.62) 100%);
+      border-bottom: 1px solid rgba(212,175,55,0.38);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 12px; gap: 10px; flex-wrap: wrap;
+    }
+    .hero-info-box {
+      display: flex; align-items: center; gap: 8px;
+      flex: 1 1 280px; max-width: 48vw; min-width: 0;
+    }
+    #hero-portrait-canvas {
+      width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #d4af37;
+      background: #16302b; flex-shrink: 0;
+    }
+    .skill-desc {
+      font-size: clamp(0.7rem, 1.15vw, 0.82rem);
+      color: #e8dcc4; line-height: 1.28;
+      white-space: normal; word-break: break-word; overflow-wrap: break-word;
+    }
+    .skill-desc strong {
+      color: #f5c84c; font-size: clamp(0.78rem, 1.3vw, 0.92rem); display: inline-block;
+    }
+    .roster-queue {
+      display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: center;
+      flex: 0 1 auto; max-width: 28vw;
+    }
+    .roster-pill {
+      padding: 2px 7px; border-radius: 10px; font-size: 0.72rem; white-space: nowrap;
+      background: rgba(25,52,46,0.9); border: 1px solid #6b968a; transition: all 0.2s;
+    }
+    .roster-pill.active { border-color: #f5c84c; background: #7a241a; color: #fff; font-weight: bold; transform: scale(1.05); }
+    .hud-controls {
+      display: flex; gap: 5px; align-items: center; flex-wrap: nowrap; justify-content: flex-end; flex-shrink: 0;
+    }
+    .btn-mini {
+      display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+      background: rgba(20,42,38,0.92); border: 1px solid #d4af37; color: #f3e9d2;
+      padding: 4px 9px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; transition: background 0.15s;
+    }
+    .btn-mini:hover { background: rgba(45,88,79,0.95); }
+    #game-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    /* 絕學發動頂部牌匾 */
+    #skill-plaque {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%) translateY(-20px) scale(0.88);
+      z-index: 40; pointer-events: none; opacity: 0;
+      background: linear-gradient(180deg, #3b1d14 0%, #1c0d08 100%);
+      border: 3px solid #d4af37; border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.85), inset 0 0 16px rgba(212,175,55,0.45);
+      padding: 8px 28px; text-align: center;
+      transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+    }
+    #skill-plaque.active {
+      opacity: 1; transform: translateX(-50%) translateY(0) scale(1);
+    }
+    #skill-plaque::before, #skill-plaque::after {
+      content: "◆"; color: #f5c84c; font-size: 0.9rem; position: absolute; top: 50%; transform: translateY(-50%);
+    }
+    #skill-plaque::before { left: 10px; }
+    #skill-plaque::after { right: 10px; }
+    .plaque-hero { font-size: 0.8rem; color: #f5c84c; letter-spacing: 0.22em; margin-bottom: 2px; }
+    .plaque-skill {
+      font-size: clamp(1.1rem, 2.2vw, 1.55rem); font-weight: bold; color: #fff6d6;
+      letter-spacing: 0.25em; text-shadow: 0 2px 10px rgba(245,200,76,0.75);
+    }
+
+    /* 水墨結算卷軸彈窗 */
+    #result-modal {
+      display: none; position: fixed; inset: 0; z-index: 200;
+      background: rgba(6, 14, 12, 0.82); align-items: center; justify-content: center; backdrop-filter: blur(3px);
+    }
+    #result-modal.show { display: flex; }
+    .result-scroll {
+      background: linear-gradient(165deg, #1d3c36 0%, #0f201d 100%);
+      border: 2px solid #d4af37; border-radius: 14px; padding: 28px 36px;
+      text-align: center; max-width: 440px; width: 90%;
+      box-shadow: 0 18px 46px rgba(0,0,0,0.85), inset 0 0 24px rgba(212,175,55,0.12);
+    }
+    .result-title { font-size: 1.9rem; color: #f5c84c; letter-spacing: 0.25em; margin-bottom: 10px; }
+    .result-sub { font-size: 0.96rem; color: #cfe3dc; margin-bottom: 24px; line-height: 1.6; }
+    .result-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+  <!-- 橫屏強制提示遮罩 -->
+  <div id="portrait-warning">
+    <div class="rotate-icon"></div>
+    <h2 style="color:#f5c84c; margin-bottom:8px;">請將裝置橫向擺放</h2>
+    <p style="color:#b7d4ca;">《射雕英雄傳》需於橫屏模式下施展輕功與彈指神通</p>
+  </div>
+
+  <!-- 1. 水墨登入主畫面 -->
+  <div id="title-screen" class="screen active">
+    <div class="ink-badge">青綠水墨丹青 · 物理彈射武俠</div>
+    <h1 class="ink-title">射雕英雄傳</h1>
+    <div class="ink-subtitle">華山論劍 · 彈指神通</div>
+    <p style="color:#a9c9be; font-size:0.9rem; margin-bottom:24px;">拖曳弓弦蓄力彈射 · 飛行中點擊畫面施展絕世武學</p>
+    <div class="btn-row">
+      <button class="btn-wuxia" onclick="enterLevelSelect()">踏入江湖（三十關）</button>
+      <button class="btn-wuxia" style="background:linear-gradient(180deg,#234d44,#142e29);" onclick="toggleFullScreen()">全螢幕切換</button>
+      <a class="btn-wuxia btn-official" href="https://aqua-bark.com/" target="_top" rel="noopener noreferrer" onclick="goOfficialSite(event)">返回官網</a>
+    </div>
+  </div>
+
+  <!-- 2. 三十關滑動選關介面 -->
+  <div id="level-screen" class="screen">
+    <div class="level-header">
+      <div>
+        <span style="font-size:1.3rem; color:#f5c84c; font-weight:bold;">江湖歷練 · 三十重關</span>
+        <span style="font-size:0.84rem; color:#9ec5b8; margin-left:10px;">左右滑動選擇已解鎖關卡 · 陣容依難度自動編排</span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-mini" onclick="toggleSound()" id="btn-sound-lvl">音效：開</button>
+        <button class="btn-mini" onclick="toggleFullScreen()">全螢幕</button>
+        <button class="btn-mini" onclick="showScreen('title-screen')">返回主頁</button>
+        <a class="btn-mini" style="border-color:#ffe58f; color:#ffe58f;" href="https://aqua-bark.com/" target="_top" rel="noopener noreferrer" onclick="goOfficialSite(event)">返回官網</a>
+      </div>
+    </div>
+    <div class="level-track-wrap" id="level-track"></div>
+  </div>
+
+  <!-- 3. 戰鬥畫面 -->
+  <div id="game-screen" class="screen">
+    <div id="top-hud">
+      <div class="hero-info-box">
+        <canvas id="hero-portrait-canvas" width="64" height="64"></canvas>
+        <div class="skill-desc" id="hud-skill-text">
+          <strong>郭靖（北俠）· 降龍十八掌·亢龍有悔</strong><br/>飛行中點擊：神龍擺尾衝擊波貫穿前方建築
+        </div>
+      </div>
+      <div class="roster-queue" id="hud-roster"></div>
+      <div class="hud-controls">
+        <span id="hud-level-label" style="font-size:0.82rem; color:#f5c84c; font-weight:bold; white-space:nowrap;">第 1 關</span>
+        <button class="btn-mini" onclick="toggleSound()" id="btn-sound-game">音效：開</button>
+        <button class="btn-mini" onclick="restartLevel()">重試</button>
+        <button class="btn-mini" onclick="toggleFullScreen()">全螢幕</button>
+        <button class="btn-mini" onclick="showScreen('level-screen')">關卡</button>
+        <a class="btn-mini" style="border-color:#ffe58f; color:#ffe58f;" href="https://aqua-bark.com/" target="_top" rel="noopener noreferrer" onclick="goOfficialSite(event)">官網</a>
+      </div>
+    </div>
+
+    <!-- 招式發動頂部牌匾 -->
+    <div id="skill-plaque">
+      <div class="plaque-hero" id="plaque-hero-text">北俠 · 郭靖</div>
+      <div class="plaque-skill" id="plaque-skill-text">降龍十八掌 · 亢龍有悔</div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- 水墨結算卷軸彈窗 -->
+  <div id="result-modal">
+    <div class="result-scroll">
+      <div class="result-title" id="result-title">大獲全勝</div>
+      <div class="result-sub" id="result-sub">成功攻克關卡！</div>
+      <div class="result-actions" id="result-actions"></div>
+    </div>
+  </div>
+
+<script>
+/* ==================== 官網跳轉處理（相容 iframe 沙盒環境） ==================== */
+function goOfficialSite(e) {
+  const url = 'https://aqua-bark.com/';
+  try {
+    if (window.top && window.top !== window.self) {
+      window.top.location.href = url;
+      if (e) e.preventDefault();
+      return;
+    }
+  } catch (err) {
+    // 跨域 iframe 禁止直接修改 window.top.location 時改用新分頁開啟
+  }
+  const win = window.open(url, '_blank', 'noopener,noreferrer');
+  if (win) {
+    if (e) e.preventDefault();
+  }
+}
+
+/* ==================== Web Audio API 古風五聲音階音效 ==================== */
+let audioCtx = null;
+let soundEnabled = true;
+
+function ensureAudioContext() {
+  if (!soundEnabled) return null;
+  try {
+    if (!audioCtx) {
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtxClass) audioCtx = new AudioCtxClass();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  } catch (err) {
+    return null;
+  }
+}
+
+function initAudio() {
+  ensureAudioContext();
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  if (soundEnabled) ensureAudioContext();
+  const label = `音效：${soundEnabled ? '開' : '關'}`;
+  const b1 = document.getElementById('btn-sound-lvl');
+  const b2 = document.getElementById('btn-sound-game');
+  if (b1) b1.textContent = label;
+  if (b2) b2.textContent = label;
+}
+
+function playTone(freq, duration, type = 'triangle', volume = 0.2, delay = 0, endFreq = null) {
+  const ctxAudio = ensureAudioContext();
+  if (!ctxAudio) return;
+  try {
+    const now = ctxAudio.currentTime + delay;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq && endFreq > 0) {
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+    }
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  } catch (err) {
+    // 忽略未解鎖音訊上下文錯誤
+  }
+}
+
+function playWuxiaSound(type) {
+  if (!soundEnabled) return;
+  ensureAudioContext();
+  const pentatonic = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99];
+
+  if (type === 'launch') {
+    playTone(196, 0.24, 'triangle', 0.22, 0, 523.25);
+    playTone(130.81, 0.14, 'sine', 0.16, 0, 75);
+  } else if (type === 'skill') {
+    [4, 5, 7, 8].forEach((noteIdx, i) => {
+      playTone(pentatonic[noteIdx], 0.38, 'sine', 0.2, i * 0.045);
+    });
+  } else if (type === 'impact') {
+    playTone(135, 0.16, 'sine', 0.22, 0, 42);
+  } else if (type === 'victory') {
+    [0, 2, 4, 5, 7].forEach((noteIdx, i) => {
+      playTone(pentatonic[noteIdx], 0.45, 'triangle', 0.2, i * 0.11);
+    });
+  }
+}
+
+/* ==================== 十大射雕英雄資料與關卡設定 ==================== */
+const HEROES = [
+  { id: 'guojing', name: '郭靖', title: '北俠', skill: '降龍十八掌·亢龍有悔', desc: '飛行中點擊：金色神龍騰飛貫穿前方木石建築', color: '#f5b027', robe: '#2b5876', radius: 22 },
+  { id: 'huangrong', name: '黃蓉', title: '丐幫幫主', skill: '打狗棒法·天下無狗', desc: '飛行中點擊：身後打狗棒舞動並幻化三道氣勁彈', color: '#38ef7d', robe: '#11998e', radius: 19 },
+  { id: 'yangkang', name: '楊康', title: '小王爺', skill: '九陰白骨爪', desc: '飛行中點擊：暗紫骨爪撕裂虛空並俯衝破除護盾', color: '#b967ff', robe: '#4a1c6b', radius: 20 },
+  { id: 'munianci', name: '穆念慈', title: '比武招親', skill: '逍遙遊·落英旋風', desc: '飛行中點擊：捲起緋紅花雨龍捲風將敵軍拋飛', color: '#ff5e7e', robe: '#9e2a2b', radius: 19 },
+  { id: 'huangyaoshi', name: '黃藥師', title: '東邪', skill: '彈指神通·碧海潮生', desc: '飛行中點擊：背景撫琴湧現碧海音浪並連射三彈', color: '#00f2fe', robe: '#1b6ca8', radius: 21 },
+  { id: 'ouyangfeng', name: '歐陽鋒', title: '西毒', skill: '蛤蟆功·逆轉經脈', desc: '飛行中點擊：背景現巨蟾法相並引爆劇毒氣浪', color: '#a8ff78', robe: '#3a4f24', radius: 24 },
+  { id: 'hongqigong', name: '洪七公', title: '九指神丐', skill: '降龍烈焰掌', desc: '飛行中點擊：火海背景中赤紅火龍焚毀木竹樓閣', color: '#ff512f', robe: '#7a4928', radius: 23 },
+  { id: 'yideng', name: '一燈大師', title: '南帝', skill: '先天一陽指', desc: '飛行中點擊：高僧禪影現身，指端射出純陽激光', color: '#ffe259', robe: '#c97b1e', radius: 21 },
+  { id: 'zhoubotong', name: '周伯通', title: '老頑童', skill: '雙手互搏', desc: '飛行中點擊：實心陰陽太極圖現身並射出太極分身彈', color: '#ffffff', robe: '#5c6b73', radius: 20 },
+  { id: 'meichaofeng', name: '梅超風', title: '鐵屍', skill: '摧心掌·陰風煞', desc: '飛行中點擊：紫色陰煞霧霾籠罩並震碎石砌箭樓', color: '#9d50bb', robe: '#23192d', radius: 21 }
+];
+
+const BUILDING_TYPES = ['飛簷木亭', '石砌箭樓', '青瓦高台', '吊腳竹木閣樓', '牌坊城門樓'];
+const LEVEL_NAMES = [
+  '牛家村風雪','大漠彎刀','醉仙樓比武','趙王府夜探','歸雲莊迷陣',
+  '太湖水寨','寶應救人','桃花島試煉','碧海潮生曲','三道試題',
+  '明霞島荒礁','密室療傷','鐵掌峰絕壁','黑沼隱居','一燈禪院',
+  '漁樵耕讀','煙雨樓決戰','王重陽遺刻','沙場點兵','撒花陣破敵',
+  '君山大會','軒轅台暗戰','蒙古西征營','擒賊先擒王','大漠孤煙',
+  '鐵槍廟真相','黑風雙煞再現','五絕齊聚','華山絕頂','天下第一'
+];
+
+let unlockedLevel = parseInt(localStorage.getItem('shediao_unlocked') || '1', 10);
+let currentLevel = 1;
+let plaqueTimer = null;
+
+function toggleFullScreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+function showScreen(id) {
+  hideResultModal();
+  hideSkillPlaque();
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (id !== 'game-screen' && animFrameId) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+}
+
+function hideResultModal() {
+  document.getElementById('result-modal').classList.remove('show');
+}
+
+function showSkillPlaque(hero) {
+  const plaque = document.getElementById('skill-plaque');
+  document.getElementById('plaque-hero-text').textContent = `${hero.title} · ${hero.name}`;
+  document.getElementById('plaque-skill-text').textContent = hero.skill;
+  plaque.classList.add('active');
+  if (plaqueTimer) clearTimeout(plaqueTimer);
+  plaqueTimer = setTimeout(() => {
+    plaque.classList.remove('active');
+  }, 2100);
+}
+
+function hideSkillPlaque() {
+  const plaque = document.getElementById('skill-plaque');
+  if (plaque) plaque.classList.remove('active');
+}
+
+function enterLevelSelect() {
+  initAudio();
+  renderLevelCards();
+  showScreen('level-screen');
+}
+
+function getAutoRosterForLevel(lvl) {
+  const count = Math.min(8, 3 + Math.floor((lvl - 1) / 5));
+  const poolSize = Math.min(HEROES.length, 2 + Math.ceil(lvl / 3));
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const heroIdx = (lvl * 3 + i * 2) % poolSize;
+    list.push(HEROES[heroIdx]);
+  }
+  return list;
+}
+
+function renderLevelCards() {
+  const track = document.getElementById('level-track');
+  track.innerHTML = '';
+  for (let i = 1; i <= 30; i++) {
+    const isUnlocked = i <= unlockedLevel;
+    const list = getAutoRosterForLevel(i);
+    const stars = '★'.repeat(Math.min(5, Math.ceil(i / 6)));
+    const enemyNum = Math.min(7, 2 + Math.floor(i / 4));
+    const card = document.createElement('div');
+    card.className = `level-card ${isUnlocked ? 'unlocked' : 'locked'}`;
+    card.innerHTML = `
+      <div>
+        <div style="font-size:0.78rem; color:#9ec5b8;">第 ${i} 關 · 難度 ${stars}</div>
+        <div style="font-size:1.15rem; color:#f5c84c; font-weight:bold; margin-top:4px;">${LEVEL_NAMES[i - 1]}</div>
+      </div>
+      <div style="font-size:0.78rem; color:#cfe3dc; line-height:1.45;">
+        建築：${BUILDING_TYPES[(i - 1) % BUILDING_TYPES.length]}<br/>
+        敵軍：${enemyNum} 名（含護盾/毒障敵將）<br/>
+        出戰：${list.length} 位俠客（自動編排）
+      </div>
+      <div style="text-align:right; font-size:0.84rem; color:${isUnlocked ? '#38ef7d' : '#888'}; font-weight:bold;">
+        ${isUnlocked ? '點擊出戰 →' : '尚未解鎖'}
+      </div>
+    `;
+    if (isUnlocked) {
+      card.onclick = () => startLevel(i);
+    }
+    track.appendChild(card);
+  }
+}
+
+/* 滑鼠拖曳水平滑動選關軌道 */
+(() => {
+  const track = document.getElementById('level-track');
+  let isDown = false, startX = 0, scrollLeft = 0;
+  track.addEventListener('mousedown', (e) => {
+    isDown = true;
+    startX = e.pageX - track.offsetLeft;
+    scrollLeft = track.scrollLeft;
+  });
+  track.addEventListener('mouseleave', () => { isDown = false; });
+  track.addEventListener('mouseup', () => { isDown = false; });
+  track.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    e.preventDefault();
+    const x = e.pageX - track.offsetLeft;
+    track.scrollLeft = scrollLeft - (x - startX) * 1.5;
+  });
+})();
+
+/* ==================== Matter.js 物理與戰鬥引擎 ==================== */
+const { Engine, World, Bodies, Body, Events, Composite } = Matter;
+let engine, world, canvas, ctx;
+let animFrameId = null;
+let roster = [];
+let currentHeroIdx = 0;
+let activeBird = null;
+let isLaunched = false;
+let launchFrameCount = 0;
+let skillUsed = false;
+let isDragging = false;
+let dragPos = { x: 230, y: 0 };
+let battleSettled = false;
+
+const SLING_ORIGIN = { x: 230, y: 0 };
+const WORLD_WIDTH = 1580;
+const GROUND_Y = 580;
+
+let enemies = [];
+let projectiles = [];
+let particles = [];
+let visualEffects = [];
+let enemyCooldown = 0;
+let lastImpactSoundTime = 0;
+
+function startLevel(lvl) {
+  initAudio();
+  currentLevel = lvl;
+  showScreen('game-screen');
+  updateLevelHudLabel(lvl);
+  initPhysicsWorld();
+}
+
+function updateLevelHudLabel(lvl) {
+  const el = document.getElementById('hud-level-label');
+  if (el) el.textContent = `第 ${lvl} 關`;
+}
+
+function restartLevel() {
+  hideResultModal();
+  hideSkillPlaque();
+  initPhysicsWorld();
+}
+
+function initPhysicsWorld() {
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  canvas = document.getElementById('game-canvas');
+  ctx = canvas.getContext('2d');
+  canvas.width = WORLD_WIDTH;
+  canvas.height = 680;
+
+  SLING_ORIGIN.x = 230;
+  SLING_ORIGIN.y = GROUND_Y - 115;
+
+  engine = Engine.create({ gravity: { x: 0, y: 0.95 } });
+  world = engine.world;
+  enemies = [];
+  projectiles = [];
+  particles = [];
+  visualEffects = [];
+  enemyCooldown = 150;
+  battleSettled = false;
+
+  const ground = Bodies.rectangle(WORLD_WIDTH / 2, GROUND_Y + 50, WORLD_WIDTH + 400, 100, {
+    isStatic: true, friction: 0.9, restitution: 0.1, label: 'ground'
+  });
+  World.add(world, ground);
+
+  buildFortressAndEnemies(currentLevel);
+
+  roster = getAutoRosterForLevel(currentLevel);
+  currentHeroIdx = 0;
+  spawnNextHero();
+  updateHUD();
+  bindInputEvents();
+
+  Events.on(engine, 'collisionStart', handleCollisions);
+  gameLoop();
+}
+
+function buildFortressAndEnemies(lvl) {
+  const bType = BUILDING_TYPES[(lvl - 1) % BUILDING_TYPES.length];
+  const baseX = 950;
+  const enemyCount = Math.min(7, 2 + Math.floor(lvl / 4));
+  const cols = Math.min(4, 2 + Math.floor(lvl / 8));
+
+  for (let c = 0; c < cols; c++) {
+    const cx = baseX + c * 138;
+    const isStone = bType.includes('石') || bType.includes('城門') || (lvl > 15 && c % 2 === 1);
+    const matColor = isStone ? '#6e7b7a' : (bType.includes('竹') ? '#5c8a47' : '#7c4d2b');
+    const hp = isStone ? 160 + lvl * 4 : 95 + lvl * 3;
+
+    const pillarW = 18;
+    const pillarH = 110;
+    const p1 = Bodies.rectangle(cx - 42, GROUND_Y - pillarH / 2, pillarW, pillarH, {
+      density: isStone ? 0.004 : 0.002, friction: 0.85, label: 'block'
+    });
+    p1.custom = { w: pillarW, h: pillarH, hp, maxHp: hp, color: matColor, isStone, type: bType };
+
+    const p2 = Bodies.rectangle(cx + 42, GROUND_Y - pillarH / 2, pillarW, pillarH, {
+      density: isStone ? 0.004 : 0.002, friction: 0.85, label: 'block'
+    });
+    p2.custom = { w: pillarW, h: pillarH, hp, maxHp: hp, color: matColor, isStone, type: bType };
+
+    const roofW = 120;
+    const roofH = 18;
+    const roof = Bodies.rectangle(cx, GROUND_Y - pillarH - roofH / 2, roofW, roofH, {
+      density: isStone ? 0.0035 : 0.0018, friction: 0.85, label: 'roof'
+    });
+    roof.custom = { w: roofW, h: roofH, hp: hp * 0.9, maxHp: hp * 0.9, color: '#274c43', isStone, type: bType };
+
+    World.add(world, [p1, p2, roof]);
+
+    if (enemies.length < enemyCount) {
+      spawnEnemy(cx, GROUND_Y - 24, lvl >= 4 && c === 0 ? 'shield' : 'normal');
+    }
+    if (enemies.length < enemyCount && lvl >= 3) {
+      spawnEnemy(cx, GROUND_Y - pillarH - roofH - 22, lvl >= 8 ? 'poison' : 'normal');
+    }
+  }
+  while (enemies.length < enemyCount) {
+    spawnEnemy(baseX - 80 + enemies.length * 65, GROUND_Y - 24, 'normal');
+  }
+}
+
+function spawnEnemy(x, y, skillType) {
+  const names = { normal: '金兵頭目', shield: '靈智上人(護盾)', poison: '歐陽克(毒障)' };
+  const body = Bodies.circle(x, y, 21, { density: 0.0025, friction: 0.7, restitution: 0.25, label: 'enemy' });
+  body.enemyData = {
+    name: names[skillType],
+    skillType,
+    hp: 65 + currentLevel * 3,
+    maxHp: 65 + currentLevel * 3,
+    shieldActive: skillType === 'shield'
+  };
+  enemies.push(body);
+  World.add(world, body);
+}
+
+function spawnNextHero() {
+  if (battleSettled) return;
+  if (enemies.length === 0) {
+    settleBattle(true);
+    return;
+  }
+  if (currentHeroIdx >= roster.length) {
+    settleBattle(false);
+    return;
+  }
+  const h = roster[currentHeroIdx];
+  activeBird = Bodies.circle(SLING_ORIGIN.x, SLING_ORIGIN.y, h.radius, {
+    isStatic: true, density: 0.003, restitution: 0.45, friction: 0.6, label: 'hero'
+  });
+  activeBird.heroData = h;
+  isLaunched = false;
+  launchFrameCount = 0;
+  skillUsed = false;
+  dragPos = { ...SLING_ORIGIN };
+  World.add(world, activeBird);
+  updateHUD();
+}
+
+function advanceTurn() {
+  if (!activeBird) return;
+  const current = activeBird;
+  activeBird = null;
+  isLaunched = false;
+  World.remove(world, current);
+  currentHeroIdx++;
+  spawnNextHero();
+}
+
+function updateHUD() {
+  updateLevelHudLabel(currentLevel);
+  const h = roster[Math.min(currentHeroIdx, roster.length - 1)];
+  if (!h) return;
+  document.getElementById('hud-skill-text').innerHTML =
+    `<strong>${h.name}（${h.title}）· ${h.skill}</strong><br/>${h.desc}`;
+
+  const q = document.getElementById('hud-roster');
+  q.innerHTML = roster.map((item, idx) =>
+    `<span class="roster-pill ${idx === currentHeroIdx ? 'active' : ''}" style="${idx < currentHeroIdx ? 'opacity:0.35;' : ''}">${item.name}</span>`
+  ).join('');
+}
+
+/* ==================== 十大英雄專屬絕學觸發與牌匾顯示 ==================== */
+function triggerHeroSkill() {
+  if (!activeBird || !isLaunched || skillUsed) return;
+  skillUsed = true;
+  playWuxiaSound('skill');
+
+  const h = activeBird.heroData;
+  const pos = activeBird.position;
+  const vel = activeBird.velocity;
+  const angle = Math.atan2(vel.y, vel.x);
+
+  // 顯示上方武學牌匾
+  showSkillPlaque(h);
+
+  spawnParticles(pos.x, pos.y, h.color, 36);
+  visualEffects.push({
+    type: h.id,
+    x: pos.x,
+    y: pos.y,
+    vx: vel.x,
+    vy: vel.y,
+    angle,
+    color: h.color,
+    life: 62,
+    maxLife: 62,
+    birdRef: activeBird
+  });
+
+  switch (h.id) {
+    case 'guojing': // 1) 郭靖：降龍十八掌·亢龍有悔
+      Body.setVelocity(activeBird, { x: vel.x * 1.85, y: vel.y * 0.35 });
+      applyRadialForce(pos.x + 90, pos.y, 225, 0.19, 100);
+      break;
+    case 'huangrong': // 2) 黃蓉：打狗棒法（身後揮棒純裝飾，三道翠綠棒影氣勁彈攻擊）
+      for (let i = -1; i <= 1; i++) {
+        spawnProjectile(pos.x + 26, pos.y + i * 24, vel.x * 1.5, vel.y + i * 2.2, '#38ef7d', 62, 'jade');
+      }
+      break;
+    case 'yangkang': // 3) 楊康：九陰白骨爪（暗紫利爪撕裂俯衝破盾）
+      Body.setVelocity(activeBird, { x: vel.x * 1.45, y: 18 });
+      enemies.forEach(e => {
+        if (Math.hypot(e.position.x - pos.x, e.position.y - pos.y) < 275) e.enemyData.shieldActive = false;
+      });
+      applyRadialForce(pos.x, pos.y + 45, 195, 0.18, 92);
+      break;
+    case 'munianci': // 4) 穆念慈：逍遙遊·落英旋風（緋紅花雨龍捲風向上拋飛）
+      applyRadialForce(pos.x, pos.y, 245, -0.24, 78);
+      break;
+    case 'huangyaoshi': // 5) 黃藥師：彈指神通·碧海潮生（背景撫琴背影與碧海音浪，三枚青色音律彈）
+      [-0.22, 0, 0.22].forEach(ang => {
+        const speed = Math.max(13, Math.hypot(vel.x, vel.y) * 1.55);
+        const baseAng = angle + ang;
+        spawnProjectile(pos.x, pos.y, Math.cos(baseAng) * speed, Math.sin(baseAng) * speed, '#00f2fe', 68, 'wave');
+      });
+      break;
+    case 'ouyangfeng': // 6) 歐陽鋒：蛤蟆功（背景巨蟾大頭照純視覺，紫電劇毒氣浪重爆）
+      applyRadialForce(pos.x, pos.y, 265, 0.26, 120);
+      break;
+    case 'hongqigong': // 7) 洪七公：降龍烈焰掌（四周背景烈焰純裝飾，赤紅火龍焚毀木竹樓閣）
+      applyRadialForce(pos.x + 75, pos.y, 245, 0.21, 115);
+      break;
+    case 'yideng': // 8) 一燈大師：先天一陽指（背景高僧禪影，指端射出純陽金色激光）
+      enemies.forEach(e => {
+        if (Math.abs(e.position.y - pos.y) < 60 && e.position.x > pos.x) {
+          e.enemyData.shieldActive = false;
+          damageEnemy(e, 118);
+        }
+      });
+      Composite.allBodies(world).forEach(b => {
+        if (b.custom && Math.abs(b.position.y - pos.y) < 54 && b.position.x > pos.x) {
+          b.custom.hp -= 128;
+        }
+      });
+      break;
+    case 'zhoubotong': // 9) 周伯通：雙手互搏（實心陰陽八卦圖背景，分身射出小陰陽太極彈）
+      spawnProjectile(pos.x, pos.y - 30, vel.x * 1.32, vel.y - 4.0, '#ffffff', 82, 'yinyang');
+      Body.setVelocity(activeBird, { x: vel.x * 1.3, y: vel.y + 4.2 });
+      break;
+    case 'meichaofeng': // 10) 梅超風：摧心掌·陰風煞（紫色霧霾背景無傷害，暗紫雷電陰煞波震碎石樓）
+      applyRadialForce(pos.x, pos.y, 250, 0.23, 125);
+      break;
+  }
+}
+
+function spawnProjectile(x, y, vx, vy, color, dmg, style = 'orb') {
+  const proj = Bodies.circle(x, y, style === 'yinyang' ? 14 : 11, {
+    density: 0.004, restitution: 0.35, frictionAir: 0.003, label: 'projectile'
+  });
+  proj.projData = { dmg, color, style, life: 140, hitSet: new Set() };
+  Body.setVelocity(proj, { x: vx, y: vy });
+  projectiles.push(proj);
+  World.add(world, proj);
+}
+
+function applyRadialForce(cx, cy, radius, forceMag, dmg) {
+  Composite.allBodies(world).forEach(b => {
+    if (b.isStatic) return;
+    const dx = b.position.x - cx;
+    const dy = b.position.y - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < radius && dist > 1) {
+      const ratio = 1 - dist / radius;
+      Body.applyForce(b, b.position, {
+        x: (dx / dist) * forceMag * ratio,
+        y: (dy / dist) * forceMag * ratio - 0.05
+      });
+      if (b.label === 'enemy') damageEnemy(b, dmg * ratio);
+      if (b.custom) b.custom.hp -= dmg * ratio * 1.25;
+    }
+  });
+}
+
+function handleCollisions(event) {
+  event.pairs.forEach(pair => {
+    const { bodyA, bodyB } = pair;
+    const speed = Math.hypot(bodyA.velocity.x - bodyB.velocity.x, bodyA.velocity.y - bodyB.velocity.y);
+
+    [bodyA, bodyB].forEach(maybeProj => {
+      if (maybeProj.label === 'projectile') {
+        const other = maybeProj === bodyA ? bodyB : bodyA;
+        if (other.label === 'ground' || other.label === 'hero' || other.label === 'projectile') return;
+        if (!maybeProj.projData.hitSet.has(other.id)) {
+          maybeProj.projData.hitSet.add(other.id);
+          if (other.custom) other.custom.hp -= maybeProj.projData.dmg;
+          if (other.label === 'enemy') {
+            other.enemyData.shieldActive = false;
+            damageEnemy(other, maybeProj.projData.dmg);
+          }
+          spawnParticles(other.position.x, other.position.y, maybeProj.projData.color, 10);
+        }
+      }
+    });
+
+    if (speed < 2.2) return;
+    const now = performance.now();
+    if (now - lastImpactSoundTime > 90) {
+      lastImpactSoundTime = now;
+      playWuxiaSound('impact');
+    }
+
+    const impact = speed * 9.2;
+    [bodyA, bodyB].forEach(b => {
+      if (b.custom) b.custom.hp -= impact;
+      if (b.label === 'enemy') {
+        if (b.enemyData.shieldActive) {
+          b.enemyData.shieldActive = false;
+          spawnParticles(b.position.x, b.position.y, '#00f2fe', 20);
+        } else {
+          damageEnemy(b, impact * 1.15);
+        }
+      }
+    });
+  });
+}
+
+function damageEnemy(enemyBody, dmg) {
+  if (!enemyBody.enemyData) return;
+  enemyBody.enemyData.hp -= dmg;
+  spawnParticles(enemyBody.position.x, enemyBody.position.y, '#ff4b2b', 10);
+  if (enemyBody.enemyData.hp <= 0) {
+    spawnParticles(enemyBody.position.x, enemyBody.position.y, '#ffd200', 28);
+    World.remove(world, enemyBody);
+    enemies = enemies.filter(e => e !== enemyBody);
+  }
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 2 + Math.random() * 7.5;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      color,
+      life: 24 + Math.random() * 20
+    });
+  }
+}
+
+/* ==================== 滑鼠與觸控瞄準器控制 ==================== */
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches && e.touches.length ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
+function bindInputEvents() {
+  const onDown = (e) => {
+    if (battleSettled) return;
+    initAudio();
+    const pt = getCanvasCoords(e);
+    if (isLaunched && !skillUsed) {
+      triggerHeroSkill();
+      return;
+    }
+    if (!isLaunched && activeBird && Math.hypot(pt.x - activeBird.position.x, pt.y - activeBird.position.y) < 82) {
+      isDragging = true;
+    }
+  };
+  const onMove = (e) => {
+    if (!isDragging || !activeBird) return;
+    const pt = getCanvasCoords(e);
+    const dx = pt.x - SLING_ORIGIN.x;
+    const dy = pt.y - SLING_ORIGIN.y;
+    const dist = Math.min(130, Math.hypot(dx, dy));
+    const ang = Math.atan2(dy, dx);
+    dragPos = { x: SLING_ORIGIN.x + Math.cos(ang) * dist, y: SLING_ORIGIN.y + Math.sin(ang) * dist };
+    Body.setPosition(activeBird, dragPos);
+  };
+  const onUp = () => {
+    if (!isDragging || !activeBird) return;
+    isDragging = false;
+    const vx = (SLING_ORIGIN.x - dragPos.x) * 0.215;
+    const vy = (SLING_ORIGIN.y - dragPos.y) * 0.215;
+    if (Math.hypot(vx, vy) < 2.5) {
+      Body.setPosition(activeBird, SLING_ORIGIN);
+      return;
+    }
+    playWuxiaSound('launch');
+    Body.setStatic(activeBird, false);
+    Body.setVelocity(activeBird, { x: vx, y: vy });
+    isLaunched = true;
+    launchFrameCount = 0;
+  };
+
+  canvas.onmousedown = onDown;
+  window.onmousemove = onMove;
+  window.onmouseup = onUp;
+  canvas.ontouchstart = onDown;
+  window.ontouchmove = onMove;
+  window.ontouchend = onUp;
+}
+
+function settleBattle(victory) {
+  if (battleSettled) return;
+  battleSettled = true;
+  if (victory) {
+    playWuxiaSound('victory');
+    if (currentLevel === unlockedLevel && unlockedLevel < 30) {
+      unlockedLevel++;
+      localStorage.setItem('shediao_unlocked', String(unlockedLevel));
+    }
+  }
+  const modal = document.getElementById('result-modal');
+  const titleEl = document.getElementById('result-title');
+  const subEl = document.getElementById('result-sub');
+  const actionsEl = document.getElementById('result-actions');
+
+  if (victory) {
+    titleEl.textContent = '大獲全勝';
+    subEl.textContent = `成功攻克第 ${currentLevel} 關「${LEVEL_NAMES[currentLevel - 1]}」！`;
+    actionsEl.innerHTML = currentLevel < 30
+      ? `<button class="btn-wuxia" onclick="startLevel(${currentLevel + 1})">挑戰第 ${currentLevel + 1} 關</button><button class="btn-mini" onclick="enterLevelSelect()">返回選關</button>`
+      : `<button class="btn-wuxia" onclick="enterLevelSelect()">榮登天下第一（返回選關）</button>`;
+  } else {
+    titleEl.textContent = '真氣耗盡';
+    subEl.textContent = `尚有 ${enemies.length} 名敵軍未除，調整力道與施放時機再戰！`;
+    actionsEl.innerHTML = `<button class="btn-wuxia" onclick="restartLevel()">重新挑戰</button><button class="btn-mini" onclick="enterLevelSelect()">返回選關</button>`;
+  }
+  modal.classList.add('show');
+}
+
+/* ==================== 青綠水墨丹青渲染與十大英雄專屬武學 ==================== */
+function gameLoop() {
+  Engine.update(engine, 1000 / 60);
+
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.projData.life--;
+    if (p.projData.life <= 0 || p.position.x > WORLD_WIDTH + 120 || p.position.x < -120) {
+      World.remove(world, p);
+      projectiles.splice(i, 1);
+    }
+  }
+
+  enemyCooldown--;
+  if (enemyCooldown <= 0 && enemies.length > 0 && !battleSettled) {
+    enemyCooldown = 260;
+    const caster = enemies[Math.floor(Math.random() * enemies.length)];
+    caster.enemyData.shieldActive = true;
+    spawnParticles(caster.position.x, caster.position.y, '#00f2fe', 16);
+  }
+
+  Composite.allBodies(world).forEach(b => {
+    if (b.custom && b.custom.hp <= 0) {
+      spawnParticles(b.position.x, b.position.y, b.custom.color, 15);
+      World.remove(world, b);
+    }
+  });
+
+  if (isLaunched && activeBird && !battleSettled) {
+    launchFrameCount++;
+    const spd = Math.hypot(activeBird.velocity.x, activeBird.velocity.y);
+    const outOfBounds = activeBird.position.x > WORLD_WIDTH + 80 || activeBird.position.x < -80 || activeBird.position.y > canvas.height + 80;
+    if (enemies.length === 0) {
+      settleBattle(true);
+    } else if (outOfBounds || (launchFrameCount > 80 && spd < 0.75) || launchFrameCount > 320) {
+      advanceTurn();
+    }
+  }
+
+  drawScene();
+  drawTopPortrait();
+
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+function drawScene() {
+  // 1. 青綠水墨天空與多層遠山
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  skyGrad.addColorStop(0, '#132d29');
+  skyGrad.addColorStop(0.55, '#2b594e');
+  skyGrad.addColorStop(1, '#d8cfb8');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  drawMountainLayer('#1c423b', 330, 120, 0.004);
+  drawMountainLayer('#285c51', 400, 95, 0.006);
+  drawMountainLayer('#15332d', 470, 65, 0.009);
+
+  // 2. 絕學背景層特效（在建築與人物後方繪製純視覺大背景）
+  visualEffects.forEach(ef => {
+    const progress = 1 - ef.life / ef.maxLife;
+    const alpha = Math.max(0, ef.life / ef.maxLife);
+    drawSkillBackdrop(ef, progress, alpha);
+  });
+
+  // 3. 青石地面
+  ctx.fillStyle = '#182b26';
+  ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, GROUND_Y); ctx.lineTo(canvas.width, GROUND_Y); ctx.stroke();
+
+  // 4. 古木雕花彈弓架
+  ctx.strokeStyle = '#5c3317';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(SLING_ORIGIN.x, GROUND_Y);
+  ctx.lineTo(SLING_ORIGIN.x, SLING_ORIGIN.y + 25);
+  ctx.lineTo(SLING_ORIGIN.x - 16, SLING_ORIGIN.y - 18);
+  ctx.moveTo(SLING_ORIGIN.x, SLING_ORIGIN.y + 25);
+  ctx.lineTo(SLING_ORIGIN.x + 16, SLING_ORIGIN.y - 18);
+  ctx.stroke();
+
+  // 5. 氣勁拋物線瞄準器
+  if (isDragging && activeBird) {
+    const vx = (SLING_ORIGIN.x - dragPos.x) * 0.215;
+    const vy = (SLING_ORIGIN.y - dragPos.y) * 0.215;
+    ctx.strokeStyle = '#f5c84c';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(SLING_ORIGIN.x - 14, SLING_ORIGIN.y - 14);
+    ctx.lineTo(dragPos.x, dragPos.y);
+    ctx.lineTo(SLING_ORIGIN.x + 14, SLING_ORIGIN.y - 14);
+    ctx.stroke();
+
+    for (let t = 2; t <= 42; t += 2) {
+      const px = dragPos.x + vx * t;
+      const py = dragPos.y + vy * t + 0.5 * 0.95 * (t * t) * 0.27;
+      ctx.fillStyle = `rgba(245, 200, 76, ${1 - t / 45})`;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(2, 5.5 - t * 0.08), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 6. 渲染所有物理剛體
+  Composite.allBodies(world).forEach(b => {
+    if (b.label === 'ground') return;
+    ctx.save();
+    ctx.translate(b.position.x, b.position.y);
+    ctx.rotate(b.angle);
+
+    if (b.custom) {
+      const { w, h, color, hp, maxHp } = b.custom;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#101c19';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      if (hp < maxHp * 0.65) {
+        ctx.strokeStyle = 'rgba(16,28,25,0.75)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-w / 3, -h / 3);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(w / 3, h / 3);
+        ctx.stroke();
+      }
+    } else if (b.label === 'hero') {
+      const h = b.heroData;
+      ctx.shadowColor = h.color;
+      ctx.shadowBlur = 15;
+      ctx.fillStyle = h.robe;
+      ctx.beginPath(); ctx.arc(0, 0, h.radius, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = h.color; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(h.name[0], 0, 5);
+    } else if (b.label === 'enemy') {
+      const ed = b.enemyData;
+      ctx.fillStyle = ed.skillType === 'poison' ? '#4a6b2c' : '#8c1d18';
+      ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#f5c84c'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px serif'; ctx.textAlign = 'center';
+      ctx.fillText('敵', 0, 4);
+      if (ed.shieldActive) {
+        ctx.strokeStyle = '#00f2fe'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 27, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (b.label === 'projectile') {
+      if (b.projData.style === 'yinyang') {
+        // 周伯通分身射出的小陰陽實心太極球
+        drawSolidYinYang(0, 0, 14, performance.now() * 0.012);
+      } else {
+        ctx.shadowColor = b.projData.color;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = b.projData.color;
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  });
+
+  // 7. 十大英雄前景專屬絕學動畫
+  for (let idx = visualEffects.length - 1; idx >= 0; idx--) {
+    const ef = visualEffects[idx];
+    ef.life--;
+    drawHeroSkillForeground(ef);
+    if (ef.life <= 0) visualEffects.splice(idx, 1);
+  }
+
+  // 8. 氣勁粒子
+  for (let idx = particles.length - 1; idx >= 0; idx--) {
+    const p = particles[idx];
+    p.x += p.vx; p.y += p.vy; p.life--;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life / 40);
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    if (p.life <= 0) particles.splice(idx, 1);
+  }
+}
+
+/* ==================== 繪製純視覺背景大圖騰（不造成額外傷害） ==================== */
+function drawSkillBackdrop(ef, progress, alpha) {
+  ctx.save();
+  ctx.globalAlpha = Math.min(0.85, alpha * 1.1);
+
+  if (ef.type === 'huangrong') {
+    // 黃蓉：英雄後方揮動的翠綠打狗棒（純裝飾背景）
+    const bx = ef.birdRef ? ef.birdRef.position.x - 16 : ef.x - 16;
+    const by = ef.birdRef ? ef.birdRef.position.y - 6 : ef.y - 6;
+    ctx.translate(bx, by);
+    ctx.rotate(-0.8 + Math.sin(progress * Math.PI * 5) * 1.3);
+    // 竹節棒身
+    const grad = ctx.createLinearGradient(0, -75, 0, 55);
+    grad.addColorStop(0, '#a8ff78');
+    grad.addColorStop(0.5, '#11998e');
+    grad.addColorStop(1, '#0b5345');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#d4ffea';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-5, -75, 10, 130);
+    ctx.strokeRect(-5, -75, 10, 130);
+    // 竹節環紋
+    for (let k = -55; k <= 35; k += 22) {
+      ctx.beginPath(); ctx.moveTo(-6, k); ctx.lineTo(6, k); ctx.stroke();
+    }
+  } else if (ef.type === 'huangyaoshi') {
+    // 黃藥師：背景撫琴背影與碧海音浪
+    const sx = Math.max(260, ef.x - 90);
+    const sy = ef.y + 30;
+    // 青衣背影剪影
+    ctx.fillStyle = 'rgba(13, 52, 68, 0.78)';
+    ctx.strokeStyle = '#00f2fe';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy - 62, 18, 0, Math.PI * 2); // 頭髻與斗笠邊緣
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - 42, sy + 35);
+    ctx.quadraticCurveTo(sx - 28, sy - 42, sx, sy - 44);
+    ctx.quadraticCurveTo(sx + 28, sy - 42, sx + 44, sy + 35);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // 橫置古琴
+    ctx.fillStyle = '#5c3317';
+    ctx.fillRect(sx - 55, sy - 8, 120, 10);
+    // 擴散碧海波浪音律
+    ctx.strokeStyle = '#00f2fe';
+    ctx.lineWidth = 3;
+    for (let w = 1; w <= 4; w++) {
+      const r = progress * 260 + w * 45;
+      ctx.beginPath();
+      ctx.arc(sx + 30, sy - 10, r, -Math.PI * 0.35, Math.PI * 0.35);
+      ctx.stroke();
+    }
+  } else if (ef.type === 'ouyangfeng') {
+    // 歐陽鋒：背景巨型毒蟾大頭照（純背景視覺）
+    const tx = ef.x;
+    const ty = ef.y - 20;
+    const scale = 0.85 + Math.sin(progress * Math.PI) * 0.3;
+    ctx.translate(tx, ty);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(42, 68, 28, 0.82)';
+    ctx.strokeStyle = '#a8ff78';
+    ctx.lineWidth = 3.5;
+    // 蛤蟆寬闊頭部輪廓
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 115, 76, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // 兩顆凸起毒眼
+    [-55, 55].forEach(ex => {
+      ctx.fillStyle = '#3a5f22';
+      ctx.beginPath(); ctx.arc(ex, -52, 28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffeb3b';
+      ctx.beginPath(); ctx.arc(ex, -52, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.fillRect(ex - 3, -62, 6, 20); // 豎瞳
+    });
+    // 蛤蟆闊嘴與毒腺斑點
+    ctx.beginPath();
+    ctx.arc(0, 18, 78, 0.12 * Math.PI, 0.88 * Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(168, 255, 120, 0.45)';
+    [[-70, 5], [72, 8], [-35, 35], [38, 32], [0, -15]].forEach(([px, py]) => {
+      ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+    });
+  } else if (ef.type === 'hongqigong') {
+    // 洪七公：四周熊熊背景烈焰（純背景裝飾，無額外傷害）
+    for (let f = 0; f < 16; f++) {
+      const ang = (f / 16) * Math.PI * 2 + progress * 2;
+      const dist = 55 + Math.sin(f * 3 + progress * 8) * 35 + progress * 85;
+      const fx = ef.x + Math.cos(ang) * dist;
+      const fy = ef.y + Math.sin(ang) * dist * 0.75;
+      const grad = ctx.createRadialGradient(fx, fy, 2, fx, fy, 34);
+      grad.addColorStop(0, 'rgba(255, 235, 120, 0.85)');
+      grad.addColorStop(0.5, 'rgba(255, 81, 47, 0.55)');
+      grad.addColorStop(1, 'rgba(180, 20, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(fx, fy, 34, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (ef.type === 'yideng') {
+    // 一燈大師：背景得道高僧禪坐剪影
+    const mx = Math.max(240, ef.x - 75);
+    const my = ef.y + 10;
+    // 背後金色佛光圓輪
+    ctx.fillStyle = 'rgba(255, 226, 89, 0.22)';
+    ctx.strokeStyle = '#ffe259';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(mx, my - 35, 88, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 高僧光頭與袈裟輪廓
+    ctx.fillStyle = 'rgba(145, 78, 18, 0.85)';
+    ctx.beginPath(); ctx.arc(mx, my - 62, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx - 58, my + 42);
+    ctx.quadraticCurveTo(mx - 36, my - 36, mx, my - 38);
+    ctx.quadraticCurveTo(mx + 36, my - 36, mx + 58, my + 42);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (ef.type === 'zhoubotong') {
+    // 周伯通：實心填色陰陽太極八卦圖背景
+    const r = 82 + progress * 25;
+    drawSolidYinYang(ef.x, ef.y, r, progress * Math.PI * 2);
+    // 外圍八卦實心爻紋
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    for (let g = 0; g < 8; g++) {
+      const ang = (g / 8) * Math.PI * 2 + progress * 1.5;
+      const gx = ef.x + Math.cos(ang) * (r + 18);
+      const gy = ef.y + Math.sin(ang) * (r + 18);
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(ang + Math.PI / 2);
+      ctx.fillStyle = g % 2 === 0 ? '#ffffff' : '#111111';
+      ctx.fillRect(-12, -3, 24, 6);
+      ctx.restore();
+    }
+  } else if (ef.type === 'meichaofeng') {
+    // 梅超風：全場紫色陰煞霧霾背景（純視覺背景）
+    const mistGrad = ctx.createRadialGradient(ef.x, ef.y, 30, ef.x, ef.y, 480);
+    mistGrad.addColorStop(0, 'rgba(157, 80, 187, 0.58)');
+    mistGrad.addColorStop(0.55, 'rgba(88, 24, 124, 0.42)');
+    mistGrad.addColorStop(1, 'rgba(35, 10, 55, 0)');
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  ctx.restore();
+}
+
+/* ==================== 繪製實心陰陽太極圖輔助函數 ==================== */
+function drawSolidYinYang(cx, cy, radius, rotation) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation);
+
+  // 白色半圓底
+  ctx.fillStyle = '#f8f9fa';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2);
+  ctx.fill();
+
+  // 黑色半圓底
+  ctx.fillStyle = '#121619';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, Math.PI / 2, Math.PI * 1.5);
+  ctx.fill();
+
+  // 上方白色魚頭
+  ctx.fillStyle = '#f8f9fa';
+  ctx.beginPath();
+  ctx.arc(0, -radius / 2, radius / 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 下方黑色魚頭
+  ctx.fillStyle = '#121619';
+  ctx.beginPath();
+  ctx.arc(0, radius / 2, radius / 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 魚眼
+  ctx.fillStyle = '#121619';
+  ctx.beginPath();
+  ctx.arc(0, -radius / 2, radius * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f8f9fa';
+  ctx.beginPath();
+  ctx.arc(0, radius / 2, radius * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/* ==================== 繪製完整東方神龍（龍頭、龍角、龍鬚、四爪、龍身、龍尾） ==================== */
+function drawDetailedEasternDragon(headX, headY, progress, primaryColor, secondaryColor) {
+  ctx.save();
+  ctx.shadowColor = primaryColor;
+  ctx.shadowBlur = 22;
+
+  const segments = 22;
+  const pts = [];
+  for (let i = 0; i <= segments; i++) {
+    const sx = headX - i * 13;
+    const sy = headY + Math.sin(i * 0.48 - progress * 12) * (24 + i * 0.6);
+    pts.push({ x: sx, y: sy });
+  }
+
+  // 1. 龍尾（火焰分叉尾鰭）
+  const tail = pts[pts.length - 1];
+  ctx.fillStyle = secondaryColor;
+  ctx.beginPath();
+  ctx.moveTo(tail.x, tail.y);
+  ctx.lineTo(tail.x - 42, tail.y - 26);
+  ctx.lineTo(tail.x - 24, tail.y);
+  ctx.lineTo(tail.x - 44, tail.y + 24);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. 龍身鱗甲與背鰭
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    const r = Math.max(5, 19 * (1 - i / (segments + 4)));
+    ctx.fillStyle = i % 2 === 0 ? primaryColor : secondaryColor;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    // 龍背鋸齒鰭
+    if (i % 2 === 1 && i < segments - 1) {
+      ctx.beginPath();
+      ctx.moveTo(p.x - 5, p.y - r);
+      ctx.lineTo(p.x, p.y - r - 11);
+      ctx.lineTo(p.x + 6, p.y - r);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 3. 四隻五爪龍爪（前兩爪、後兩爪）
+  [4, 13].forEach((idx, pairIdx) => {
+    const anchor = pts[idx];
+    [-1, 1].forEach(dir => {
+      const kneeX = anchor.x - 10;
+      const kneeY = anchor.y + dir * (28 + pairIdx * 3);
+      const clawX = kneeX + 16;
+      const clawY = kneeY + dir * 12;
+      ctx.strokeStyle = primaryColor;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(anchor.x, anchor.y);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(clawX, clawY);
+      ctx.stroke();
+      // 三趾利爪尖鋒
+      ctx.lineWidth = 2.2;
+      [-7, 0, 7].forEach(spread => {
+        ctx.beginPath();
+        ctx.moveTo(clawX, clawY);
+        ctx.lineTo(clawX + 12, clawY + spread + dir * 4);
+        ctx.stroke();
+      });
+    });
+  });
+
+  // 4. 威嚴龍頭（張口咆哮、龍角、長鬚、炯炯龍目）
+  ctx.save();
+  ctx.translate(headX, headY);
+  // 龍角
+  ctx.strokeStyle = '#fff3b0';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-8, -14); ctx.lineTo(-34, -38);
+  ctx.moveTo(-2, -16); ctx.lineTo(-24, -42);
+  ctx.stroke();
+  // 上顎與龍吻
+  ctx.fillStyle = primaryColor;
+  ctx.beginPath();
+  ctx.moveTo(-14, -18);
+  ctx.lineTo(26, -14);
+  ctx.lineTo(34, -3);
+  ctx.lineTo(6, 2);
+  ctx.lineTo(-14, 0);
+  ctx.closePath();
+  ctx.fill();
+  // 下顎張口
+  ctx.fillStyle = secondaryColor;
+  ctx.beginPath();
+  ctx.moveTo(-12, 4);
+  ctx.lineTo(24, 14);
+  ctx.lineTo(14, 21);
+  ctx.lineTo(-14, 14);
+  ctx.closePath();
+  ctx.fill();
+  // 獠牙
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(18, -3); ctx.lineTo(21, 5); ctx.lineTo(24, -3);
+  ctx.moveTo(15, 13); ctx.lineTo(18, 6); ctx.lineTo(21, 13);
+  ctx.fill();
+  // 龍目
+  ctx.fillStyle = '#ff2a2a';
+  ctx.beginPath(); ctx.arc(4, -9, 4.5, 0, Math.PI * 2); ctx.fill();
+  // 飄逸長龍鬚
+  ctx.strokeStyle = '#ffe58f';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(20, -4);
+  ctx.bezierCurveTo(10, -34, -25, -24, -52, -32 + Math.sin(progress * 15) * 8);
+  ctx.moveTo(18, 6);
+  ctx.bezierCurveTo(5, 34, -28, 28, -55, 34 - Math.sin(progress * 15) * 8);
+  ctx.stroke();
+
+  ctx.restore();
+  ctx.restore();
+}
+
+/* ==================== 繪製十大英雄前景專屬絕學動畫 ==================== */
+function drawHeroSkillForeground(ef) {
+  const progress = 1 - ef.life / ef.maxLife;
+  const alpha = Math.max(0, ef.life / ef.maxLife);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = ef.color;
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = ef.color;
+  ctx.fillStyle = ef.color;
+
+  switch (ef.type) {
+    case 'guojing': {
+      // 郭靖：完整金龍（龍頭、龍角、龍鬚、四爪、龍身、龍尾）
+      const headX = ef.x + 40 + progress * 240;
+      drawDetailedEasternDragon(headX, ef.y, progress, '#ffd700', '#ff8c00');
+      break;
+    }
+    case 'yangkang': {
+      // 楊康：九陰白骨爪撕裂特效（以鋸齒空間裂縫代替線條）
+      const cx = ef.x + 25;
+      const cy = ef.y + progress * 45;
+      for (let c = -2; c <= 2; c++) {
+        const ox = c * 22;
+        const oy = Math.abs(c) * 9;
+        const x0 = cx - 44 + ox;
+        const y0 = cy - 64 + oy;
+        const x1 = cx + 64 + ox;
+        const y1 = cy + 82 + oy;
+        const steps = 6;
+        const riftPts = [];
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const bx = x0 + (x1 - x0) * t;
+          const by = y0 + (y1 - y0) * t;
+          const zig = (s === 0 || s === steps) ? 0 : ((s % 2 === 0 ? 1 : -1) * 11);
+          riftPts.push({ x: bx - zig, y: by + zig * 0.6 });
+        }
+
+        // 裂縫外圍暗紫能量光暈
+        ctx.fillStyle = 'rgba(157, 78, 221, 0.35)';
+        ctx.beginPath();
+        riftPts.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x - 10, pt.y) : ctx.lineTo(pt.x - 10, pt.y));
+        for (let i = riftPts.length - 1; i >= 0; i--) {
+          ctx.lineTo(riftPts[i].x + 10, riftPts[i].y);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 鋸齒虛空裂縫本體（深淵黑核 + 白骨紫緣）
+        ctx.fillStyle = '#140524';
+        ctx.strokeStyle = '#e0aaff';
+        ctx.lineWidth = 2.2 * (1 - progress * 0.35);
+        ctx.beginPath();
+        riftPts.forEach((pt, i) => {
+          const halfW = Math.sin(i / steps * Math.PI) * 6.5 * (1 - progress * 0.35);
+          if (i === 0) ctx.moveTo(pt.x - halfW, pt.y);
+          else ctx.lineTo(pt.x - halfW, pt.y);
+        });
+        for (let i = riftPts.length - 1; i >= 0; i--) {
+          const halfW = Math.sin(i / steps * Math.PI) * 6.5 * (1 - progress * 0.35);
+          ctx.lineTo(riftPts[i].x + halfW, riftPts[i].y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'munianci': {
+      // 穆念慈：緋紅綢緞龍捲風 + 飄舞落英花瓣
+      const tx = ef.x;
+      const baseY = ef.y + 70;
+      const topY = ef.y - 135 - progress * 40;
+      const layers = 14;
+      for (let i = 0; i < layers; i++) {
+        const t = i / layers;
+        const ly = baseY + (topY - baseY) * t;
+        const rx = 18 + t * 88 + Math.sin(progress * 14 + i) * 10;
+        const ry = 8 + t * 14;
+        ctx.strokeStyle = i % 2 === 0 ? '#ff4d6d' : '#ffb3c1';
+        ctx.lineWidth = 4.5 - t * 2;
+        ctx.beginPath();
+        ctx.ellipse(tx + Math.sin(progress * 10 + i * 0.6) * 12, ly, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // 龍捲風周圍飛舞的落英花瓣
+      for (let p = 0; p < 18; p++) {
+        const ang = p * 0.7 + progress * 8;
+        const hRatio = (p % 6) / 6;
+        const py = baseY + (topY - baseY) * hRatio;
+        const rad = 32 + hRatio * 105;
+        const px = tx + Math.cos(ang) * rad;
+        ctx.fillStyle = p % 2 === 0 ? '#ff758f' : '#fff0f3';
+        ctx.beginPath();
+        ctx.ellipse(px, py, 7, 3.5, ang, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'hongqigong': {
+      // 洪七公：完整赤紅烈焰火龍（具備龍頭、龍角、龍鬚、四爪、龍身、龍尾）
+      const headX = ef.x + 40 + progress * 225;
+      drawDetailedEasternDragon(headX, ef.y, progress, '#ff3c00', '#ffb703');
+      break;
+    }
+    case 'yideng': {
+      // 一燈大師：金色佛手食指前指 + 指端發射純陽激光
+      const handX = ef.x + 12;
+      const handY = ef.y;
+      // 繪製金色手掌與伸直的食指
+      ctx.fillStyle = '#ffd166';
+      ctx.strokeStyle = '#fff3b0';
+      ctx.lineWidth = 2;
+      // 掌心
+      ctx.beginPath();
+      ctx.roundRect(handX - 18, handY - 12, 26, 26, 8);
+      ctx.fill(); ctx.stroke();
+      // 伸直指向前方的食指
+      ctx.beginPath();
+      ctx.roundRect(handX + 4, handY - 9, 34, 9, 4);
+      ctx.fill(); ctx.stroke();
+      // 屈起的其他三指
+      [2, 9, 15].forEach(oy => {
+        ctx.beginPath();
+        ctx.roundRect(handX + 4, handY + oy - 3, 14, 6, 3);
+        ctx.fill();
+      });
+
+      const tipX = handX + 38;
+      // 指端爆發光球
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(tipX, handY - 4.5, 12 * (1 - progress * 0.4), 0, Math.PI * 2); ctx.fill();
+
+      // 由指端連出的純陽金色激光束
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 16 * (1 - progress * 0.55);
+      ctx.beginPath(); ctx.moveTo(tipX, handY - 4.5); ctx.lineTo(canvas.width, handY - 4.5); ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5 * (1 - progress * 0.55);
+      ctx.beginPath(); ctx.moveTo(tipX, handY - 4.5); ctx.lineTo(canvas.width, handY - 4.5); ctx.stroke();
+      break;
+    }
+    case 'meichaofeng': {
+      // 梅超風：暗紫雷電鋸齒閃電與摧心震波
+      const r = 30 + progress * 165;
+      ctx.strokeStyle = '#c77dff';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2); ctx.stroke();
+
+      for (let b = 0; b < 6; b++) {
+        const baseAng = (b / 6) * Math.PI * 2 + progress * 3;
+        ctx.strokeStyle = b % 2 === 0 ? '#e0aaff' : '#7b2cbf';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        let lx = ef.x, ly = ef.y;
+        ctx.moveTo(lx, ly);
+        for (let step = 1; step <= 4; step++) {
+          const dist = step * 38;
+          const jitter = (Math.random() - 0.5) * 26;
+          lx = ef.x + Math.cos(baseAng) * dist - Math.sin(baseAng) * jitter;
+          ly = ef.y + Math.sin(baseAng) * dist + Math.cos(baseAng) * jitter;
+          ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+      }
+      break;
+    }
+    default: {
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, 24 + progress * 110, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+function drawMountainLayer(color, baseY, amp, freq) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height);
+  for (let x = 0; x <= canvas.width; x += 20) {
+    const y = baseY - Math.abs(Math.sin(x * freq) * amp + Math.cos(x * freq * 2.1) * (amp * 0.45));
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawTopPortrait() {
+  const pCanvas = document.getElementById('hero-portrait-canvas');
+  const pCtx = pCanvas.getContext('2d');
+  const h = roster[Math.min(currentHeroIdx, roster.length - 1)];
+  if (!h) return;
+
+  const pulse = Math.sin(Date.now() * 0.006) * 2.5;
+  pCtx.clearRect(0, 0, 64, 64);
+  pCtx.fillStyle = h.robe;
+  pCtx.beginPath(); pCtx.arc(32, 34 + pulse * 0.4, 22, 0, Math.PI * 2); pCtx.fill();
+  pCtx.strokeStyle = h.color; pCtx.lineWidth = 2.5; pCtx.stroke();
+  pCtx.fillStyle = '#fdf5e6';
+  pCtx.font = 'bold 20px serif';
+  pCtx.textAlign = 'center';
+  pCtx.fillText(h.name[0], 32, 41 + pulse * 0.4);
+}
+</script>
+</body>
+</html>
